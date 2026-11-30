@@ -101,7 +101,9 @@ variable "nodes" {
     Nós a provisionar, indexados pelo nome no padrão da RBB (boot01, validator01, writer01, observer-boot01, prometheus01).
     Tipos: boot, validator, writer, observer-boot, prometheus, observer (nó interno de leitura, opcionalmente archive = true: Forest + FULL)
     e app (VM de aplicação na mesma sub-rede, sem Besu: usuário de serviço sem sudo em service_user, node_exporter na 9100
-    coletado pelo Prometheus, SSH só a partir do nó de salto; exige public_ip = false e fica sem volume de dados por padrão).
+    coletado pelo Prometheus, SSH só a partir do nó de salto; exige public_ip = false e fica sem volume de dados por padrão)
+    e edge (VM de borda com IP público e Traefik: TLS automático na frente de serviços internos, portas 80/443 abertas,
+    sem Besu e sem volume de dados; rotas com 'rbb-node edge add').
     Campos opcionais por nó: machine_type, data_volume_size (0 = sem volume extra), public_ip (padrão true),
     p2p_public (padrão: true para boot/validator/observer-boot, false para writer), rpc_public, p2p_port, rpc_port,
     metrics_port, extra_env (BESU_*), container_cpus, container_memory, private_ip_offset (host fixo na sub-rede;
@@ -146,6 +148,10 @@ variable "nodes" {
   validation {
     condition     = alltrue([for n in var.nodes : n.type != "app" || !n.public_ip])
     error_message = "Nós do tipo app ficam sem IP público (saída pelo NAT gateway; SSH pelo nó de salto)."
+  }
+  validation {
+    condition     = alltrue([for n in var.nodes : n.type != "edge" || n.public_ip])
+    error_message = "Nós do tipo edge precisam de IP público (é o ponto de entrada HTTPS da organização)."
   }
   validation {
     condition     = alltrue([for n in var.nodes : !n.rpc_public || n.type == "observer-boot"])
@@ -283,4 +289,16 @@ variable "observer_boot_p2p_public" {
   EOT
   type        = bool
   default     = true
+}
+
+variable "edge" {
+  description = <<-EOT
+    VM de borda (tipo edge): Traefik com TLS automático (Let's Encrypt, desafio HTTP) na frente de serviços internos.
+    acme_email recebe os avisos de expiração do Let's Encrypt; traefik_image fixa a versão do Traefik.
+  EOT
+  type = object({
+    acme_email    = optional(string, "")
+    traefik_image = optional(string, "traefik:v3.3")
+  })
+  default = {}
 }

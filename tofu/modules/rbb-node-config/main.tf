@@ -1,6 +1,7 @@
 locals {
-  is_besu = !contains(["prometheus", "app"], var.node.type)
+  is_besu = !contains(["prometheus", "app", "edge"], var.node.type)
   is_app  = var.node.type == "app"
+  is_edge = var.node.type == "edge"
 
   organization_name = coalesce(var.organization_name, upper(var.organization))
 
@@ -188,7 +189,33 @@ locals {
     }
   ] : []
 
-  firewall_rules = concat(local.ssh_rules, local.besu_rules, local.prometheus_rules, local.app_rules, local.egress_rules)
+  # VM de borda: HTTP/HTTPS da internet (Traefik) e node_exporter (9100) para o Prometheus da organização
+  edge_rules = local.is_edge ? concat(
+    [
+      for port in [80, 443] : {
+        key         = "edge-${port}"
+        description = port == 80 ? "Traefik HTTP redirecionamento e desafio ACME" : "Traefik HTTPS"
+        direction   = "ingress"
+        protocol    = "tcp"
+        port_min    = port
+        port_max    = port
+        cidr        = "0.0.0.0/0"
+      }
+    ],
+    [
+      for cidr in local.metrics_from : {
+        key         = "node-exporter-${cidr}"
+        description = "node_exporter da VM de borda para o Prometheus da organizacao"
+        direction   = "ingress"
+        protocol    = "tcp"
+        port_min    = 9100
+        port_max    = 9100
+        cidr        = cidr
+      }
+    ]
+  ) : []
+
+  firewall_rules = concat(local.ssh_rules, local.besu_rules, local.prometheus_rules, local.app_rules, local.edge_rules, local.egress_rules)
 
   node_env = {
     NODE_NAME             = var.node.name
@@ -226,6 +253,9 @@ locals {
     VALIDATOR_MONITOR_BLOCK_INTERVAL   = var.validator_monitor.block_interval
     VALIDATOR_MONITOR_INTERVAL_SECONDS = var.validator_monitor.interval_seconds
     VALIDATOR_MONITOR_IMAGE            = var.validator_monitor.image
+    # VM de borda (ver rbb-node edge)
+    EDGE_ACME_EMAIL    = var.edge.acme_email
+    EDGE_TRAEFIK_IMAGE = var.edge.traefik_image
     # Plugin de permissionamento (ver rbb-node plugin)
     PLUGIN_ENABLED    = var.permissioning_plugin.enabled
     PLUGIN_BESU_IMAGE = var.permissioning_plugin.besu_image

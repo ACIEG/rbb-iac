@@ -31,7 +31,7 @@ variable "node" {
   description = "Descrição do nó, conforme o padrão de nomes da RBB (<tipo><sequencial>, ex.: validator01)."
   type = object({
     name         = string
-    type         = string # boot | validator | writer | observer-boot | observer | prometheus | app
+    type         = string # boot | validator | writer | observer-boot | observer | prometheus | app | edge
     p2p_port     = optional(number, 30303)
     rpc_port     = optional(number, 8545)
     metrics_port = optional(number, 9545)
@@ -62,8 +62,8 @@ variable "node" {
     }), {})
   })
   validation {
-    condition     = contains(["boot", "validator", "writer", "observer-boot", "observer", "prometheus", "app"], var.node.type)
-    error_message = "node.type deve ser boot, validator, writer, observer-boot, observer, prometheus ou app."
+    condition     = contains(["boot", "validator", "writer", "observer-boot", "observer", "prometheus", "app", "edge"], var.node.type)
+    error_message = "node.type deve ser boot, validator, writer, observer-boot, observer, prometheus, app ou edge."
   }
   validation {
     condition     = can(regex("^${var.node.type}[0-9]{2}$", var.node.name))
@@ -297,4 +297,17 @@ variable "observer_boot_p2p_public" {
   EOT
   type        = bool
   default     = true
+}
+
+variable "edge" {
+  description = <<-EOT
+    VM de borda (tipo edge): Traefik com TLS automático (Let's Encrypt, desafio HTTP) na frente de serviços internos
+    da organização (Grafana, página de consulta pública etc.). acme_email recebe os avisos de expiração do Let's Encrypt;
+    traefik_image fixa a versão do Traefik. As rotas são criadas no próprio nó com 'rbb-node edge add <host> <url>'.
+  EOT
+  type = object({
+    acme_email    = optional(string, "")
+    traefik_image = optional(string, "traefik:v3.3")
+  })
+  default = {}
 }

@@ -6,14 +6,14 @@ locals {
   # IP privado fixo por nó, derivado do tipo e do sequencial (boot01 = .11, validator02 = .22,
   # writer01 = .31, observer-boot01 = .41, observer01 = .51, prometheus01 = .61). Não depende de
   # quais outros nós existem: adicionar ou remover um nó nunca altera o IP dos demais.
-  type_ip_base = { boot = 10, validator = 20, writer = 30, "observer-boot" = 40, observer = 50, prometheus = 60, app = 70 }
+  type_ip_base = { boot = 10, validator = 20, writer = 30, "observer-boot" = 40, observer = 50, prometheus = 60, app = 70, edge = 80 }
   private_ips = {
     for k, n in var.nodes : k => cidrhost(var.subnet_cidr, coalesce(n.private_ip_offset, local.type_ip_base[n.type] + tonumber(regex("[0-9]{2}$", k))))
   }
 
   public_nodes = { for k, n in var.nodes : k => n if n.public_ip }
-  besu_nodes   = { for k, n in var.nodes : k => n if !contains(["prometheus", "app"], n.type) }
-  volume_nodes = { for k, n in var.nodes : k => n if coalesce(n.data_volume_size, contains(["prometheus", "app"], n.type) ? 0 : var.default_data_volume_size) > 0 }
+  besu_nodes   = { for k, n in var.nodes : k => n if !contains(["prometheus", "app", "edge"], n.type) }
+  volume_nodes = { for k, n in var.nodes : k => n if coalesce(n.data_volume_size, contains(["prometheus", "app", "edge"], n.type) ? 0 : var.default_data_volume_size) > 0 }
 
   protect_data_volumes = coalesce(var.protect_data_volumes, var.rbb_network == "piloto")
 
@@ -28,13 +28,13 @@ locals {
       port = n.metrics_port
     }
   ]
-  # VMs de aplicação (tipo app): node_exporter na porta 9100, coletado pelo job "app"
+  # VMs de aplicação (tipo app) e de borda (tipo edge): node_exporter na porta 9100, coletado pelo job "app"
   app_targets = [
     for k, n in var.nodes : {
       name = k
       ip   = local.private_ips[k]
       port = 9100
-    } if n.type == "app"
+    } if contains(["app", "edge"], n.type)
   ]
   prometheus_private_cidrs = [for k, n in var.nodes : "${local.private_ips[k]}/32" if n.type == "prometheus"]
   # Nó de salto (bastion): primeiro nó com IP público em ordem alfabética (mesmo critério de bastion_ip)
@@ -88,6 +88,7 @@ module "node_config" {
   jvm_heap              = each.value.jvm_heap
   data_volume           = contains(keys(local.volume_nodes), each.key)
   validator_monitor     = var.validator_monitor
+  edge                  = var.edge
   permissioning_plugin  = merge(var.permissioning_plugin, { enabled = coalesce(each.value.permissioning_plugin, var.permissioning_plugin.enabled) })
 
   prometheus_targets            = each.value.type == "prometheus" ? local.prometheus_targets : []
