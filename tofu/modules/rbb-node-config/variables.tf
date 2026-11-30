@@ -311,3 +311,9 @@ variable "edge" {
   })
   default = {}
 }
+
+variable "prometheus_ui_cidrs" {
+  description = "Origens extras (CIDR) autorizadas na porta 443 do nó prometheus (interface do Prometheus e Grafana), além de admin_ssh_cidrs. Ex.: a VM de borda que publica o Grafana."
+  type        = list(string)
+  default     = []
+}

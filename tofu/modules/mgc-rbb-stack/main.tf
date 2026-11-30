@@ -37,6 +37,8 @@ locals {
     } if contains(["app", "edge"], n.type)
   ]
   prometheus_private_cidrs = [for k, n in var.nodes : "${local.private_ips[k]}/32" if n.type == "prometheus"]
+  # Bordas (tipo edge) desta pilha alcançam a 443 do prometheus pelo IP interno (publicam o Grafana)
+  edge_private_cidrs = [for k, n in var.nodes : "${local.private_ips[k]}/32" if n.type == "edge"]
   # Nó de salto (bastion): primeiro nó com IP público em ordem alfabética (mesmo critério de bastion_ip)
   bastion_node       = [for k in sort(keys(var.nodes)) : k if var.nodes[k].public_ip]
   bastion_private_ip = length(local.bastion_node) > 0 ? local.private_ips[local.bastion_node[0]] : null
@@ -89,6 +91,7 @@ module "node_config" {
   data_volume           = contains(keys(local.volume_nodes), each.key)
   validator_monitor     = var.validator_monitor
   edge                  = var.edge
+  prometheus_ui_cidrs   = each.value.type == "prometheus" ? distinct(concat(local.edge_private_cidrs, var.prometheus_ui_cidrs)) : []
   permissioning_plugin  = merge(var.permissioning_plugin, { enabled = coalesce(each.value.permissioning_plugin, var.permissioning_plugin.enabled) })
 
   prometheus_targets            = each.value.type == "prometheus" ? local.prometheus_targets : []

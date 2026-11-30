@@ -205,7 +205,7 @@ sudo rbb-node edge remove rbb.exemplo.org.br/grafana-lab
 
 Rotas por caminho servem quando o DNS da organização só concede um registro (por exemplo, zonas hospedadas no Registro.br, que não delegam subdomínios): um único `A` ou `CNAME` para a borda e todos os serviços ficam em `https://rbb.exemplo.org.br/<servico>`. O serviço precisa aceitar o prefixo (no Grafana, `GF_SERVER_ROOT_URL` com o caminho e `GF_SERVER_SERVE_FROM_SUB_PATH=true`); para os que não aceitam, `--strip-prefix` remove o caminho antes de encaminhar.
 
-O destino é alcançado pela VPC (IP interno), então o serviço publicado não precisa de IP público nem de porta aberta além da regra que já permite tráfego interno. `--insecure-backend` aceita destino com TLS autoassinado.
+O destino é alcançado pela VPC (IP interno), então o serviço publicado não precisa de IP público nem de porta aberta além da regra que já permite tráfego interno. `--insecure-backend` aceita destino com TLS autoassinado. A 443 do nó prometheus (Prometheus e Grafana em `/grafana/`) passa a aceitar as bordas da pilha automaticamente; para uma borda em outra VPC, informe o IP público dela em `prometheus_ui_cidrs`.
 
 ## Plugin de permissionamento on-chain
 

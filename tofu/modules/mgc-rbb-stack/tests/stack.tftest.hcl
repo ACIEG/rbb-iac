@@ -297,6 +297,10 @@ run "vm_de_borda" {
     condition     = length(output.prometheus_targets) == 1 && strcontains(module.node_config["prometheus01"].user_data, "targets/apps.json")
     error_message = "O job rbb do Prometheus continua só com nós Besu; a borda entra pelo job app (apps.json)."
   }
+  assert {
+    condition     = contains([for r in module.node_config["prometheus01"].firewall_rules : r.cidr if r.port_min == 443], "10.120.1.81/32")
+    error_message = "A borda alcança a 443 do prometheus (Grafana) pelo IP interno."
+  }
 }
 
 run "edge_exige_ip_publico" {

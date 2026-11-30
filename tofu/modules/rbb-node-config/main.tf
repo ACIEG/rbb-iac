@@ -141,7 +141,7 @@ locals {
       }
     ],
     [
-      for cidr in var.admin_ssh_cidrs : {
+      for cidr in distinct(concat(var.admin_ssh_cidrs, var.prometheus_ui_cidrs)) : {
         key         = "prom-ui-${cidr}"
         description = "Interface web do Prometheus TLS e senha"
         direction   = "ingress"

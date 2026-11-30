@@ -302,3 +302,13 @@ variable "edge" {
   })
   default = {}
 }
+
+variable "prometheus_ui_cidrs" {
+  description = <<-EOT
+    Origens extras (CIDR) autorizadas na porta 443 do nó prometheus (interface do Prometheus e Grafana em /grafana/),
+    além de admin_ssh_cidrs. As VMs de borda (tipo edge) desta pilha entram automaticamente pelo IP interno; use esta
+    variável para uma borda de outra VPC (IP público dela), que publica o Grafana desta rede.
+  EOT
+  type        = list(string)
+  default     = []
+}

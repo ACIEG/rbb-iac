@@ -58,5 +58,6 @@ module "rbb" {
   prometheus_federation_targets = local.prometheus_federation_targets
   validator_monitor             = var.validator_monitor
   edge                          = var.edge
+  prometheus_ui_cidrs           = var.prometheus_ui_cidrs
   permissioning_plugin          = var.permissioning_plugin
 }
