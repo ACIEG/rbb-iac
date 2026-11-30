@@ -184,6 +184,29 @@ Para rodar na mesma sub-rede um serviço da organização que fala com o writer 
 ```hcl
 nodes = {
   app01 = { type = "app", machine_type = "BV1-2-20", public_ip = false, service_user = "operador" }
+## VM de borda (tipo `edge`)
+
+Para publicar com HTTPS e nome próprio serviços internos da organização (Grafana, uma página de consulta pública, um explorador), o módulo tem o tipo `edge`: uma VM pequena com IP público, sem Besu e sem volume, rodando o [Traefik](https://traefik.io) com certificados Let's Encrypt automáticos (desafio HTTP, sem credenciais de DNS na máquina). Só as portas 80 e 443 ficam abertas à internet; `node_exporter` na 9100 vai para o Prometheus da organização (job `app`). As rotas são arquivos em `/srv/rbb/edge/dynamic`, criados no próprio nó:
+
+```hcl
+nodes = {
+  edge01 = { type = "edge", machine_type = "BV1-2-20" }
+}
+edge = { acme_email = "ti@organizacao.org.br" }
+```
+
+```bash
+# no edge01, depois de apontar o DNS para o IP público da VM
+sudo rbb-node edge add grafana-lab.rbb.exemplo.org.br http://10.120.1.61:3000   # um nome por serviço
+sudo rbb-node edge add rbb.exemplo.org.br/grafana-lab http://10.120.1.61:3000   # ou um nome e um caminho por serviço
+sudo rbb-node edge list | status | logs -f
+sudo rbb-node edge remove rbb.exemplo.org.br/grafana-lab
+```
+
+Rotas por caminho servem quando o DNS da organização só concede um registro (por exemplo, zonas hospedadas no Registro.br, que não delegam subdomínios): um único `A` ou `CNAME` para a borda e todos os serviços ficam em `https://rbb.exemplo.org.br/<servico>`. O serviço precisa aceitar o prefixo (no Grafana, `GF_SERVER_ROOT_URL` com o caminho e `GF_SERVER_SERVE_FROM_SUB_PATH=true`); para os que não aceitam, `--strip-prefix` remove o caminho antes de encaminhar.
+
+O destino é alcançado pela VPC (IP interno), então o serviço publicado não precisa de IP público nem de porta aberta além da regra que já permite tráfego interno. `--insecure-backend` aceita destino com TLS autoassinado.
+
 ## Plugin de permissionamento on-chain
 
 O Besu removeu o permissionamento on-chain nativo na 25.6.0; a RBB o substitui pelo [besu-permissioning-plugin](https://github.com/RBBNet/besu-permissioning-plugin) (Besu 25.12+), que valida transações e conexões consultando os mesmos contratos gen02. A RBB pede a implantação em todos os nós ([RBBNet/rbb#221](https://github.com/RBBNet/rbb/issues/221)). A variável `permissioning_plugin` fixa a imagem do Besu (por digest), a URL do jar do release e o seu SHA-256; `enabled` liga o plugin em todos os nós, e `nodes[*].permissioning_plugin` liga ou desliga por nó, para migrar um de cada vez:

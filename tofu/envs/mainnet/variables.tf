@@ -252,3 +252,12 @@ variable "observer_boot_p2p_public" {
   type        = bool
   default     = true
 }
+
+variable "edge" {
+  description = "VM de borda (tipo edge): e-mail do Let's Encrypt e imagem do Traefik. Ver módulo mgc-rbb-stack."
+  type = object({
+    acme_email    = optional(string, "")
+    traefik_image = optional(string, "traefik:v3.3")
+  })
+  default = {}
+}

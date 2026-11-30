@@ -260,3 +260,54 @@ run "rpc_restrito_e_proxy" {
     error_message = "Nós sem rpc_from_vpc = false mantêm o RPC para a VPC (compatibilidade)."
   }
 }
+
+run "vm_de_borda" {
+  command = plan
+
+  variables {
+    nodes = {
+      boot01       = { type = "boot" }
+      prometheus01 = { type = "prometheus", data_volume_size = 0 }
+      edge01       = { type = "edge", machine_type = "BV1-2-20" }
+    }
+    edge = { acme_email = "ti@exemplo.org" }
+  }
+
+  assert {
+    condition     = output.nodes["edge01"].private_ip == "10.120.1.81"
+    error_message = "VM de borda deve ficar na faixa .81."
+  }
+  assert {
+    condition     = !contains(keys(mgc_block_storage_volumes.data), "edge01")
+    error_message = "VM de borda não tem volume de dados por padrão."
+  }
+  assert {
+    condition     = toset([for r in module.node_config["edge01"].firewall_rules : r.port_min if r.cidr == "0.0.0.0/0" && r.direction == "ingress"]) == toset([80, 443])
+    error_message = "VM de borda expõe à internet somente 80 e 443."
+  }
+  assert {
+    condition     = [for r in module.node_config["edge01"].firewall_rules : r.cidr if r.port_min == 9100] == ["10.120.1.61/32"]
+    error_message = "node_exporter da VM de borda só para o Prometheus da organização."
+  }
+  assert {
+    condition     = length([for r in module.node_config["edge01"].firewall_rules : r if r.direction == "ingress" && !contains([22, 80, 443, 9100], r.port_min)]) == 0
+    error_message = "VM de borda não deve ter P2P, RPC nem métricas Besu."
+  }
+  assert {
+    condition     = length(output.prometheus_targets) == 1 && strcontains(module.node_config["prometheus01"].user_data, "targets/apps.json")
+    error_message = "O job rbb do Prometheus continua só com nós Besu; a borda entra pelo job app (apps.json)."
+  }
+}
+
+run "edge_exige_ip_publico" {
+  command = plan
+
+  variables {
+    nodes = {
+      boot01 = { type = "boot" }
+      edge01 = { type = "edge", public_ip = false }
+    }
+  }
+
+  expect_failures = [var.nodes]
+}

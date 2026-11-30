@@ -309,14 +309,8 @@ write_node_info() {
 # VM de aplicação (tipo app): sem Besu. Usuário de serviço sem sudo e sem docker (pode usar serviços
 # de usuário do systemd, com linger), node_exporter na 9100 para o Prometheus da organização e
 # atualizações de segurança automáticas sem reinício automático.
-setup_app_host() {
-  local user="${APP_SERVICE_USER:-app}"
-  if ! id "${user}" >/dev/null 2>&1; then
-    useradd --create-home --shell /bin/bash "${user}"
-    log "usuário de serviço ${user} criado (sem sudo, sem docker)"
-  fi
-  mkdir -p /srv/app && chown "${user}:${user}" /srv/app
-  loginctl enable-linger "${user}" >/dev/null 2>&1 || true
+# node_exporter (9100) e correções de segurança automáticas, comuns às VMs sem Besu (app e edge)
+install_host_basics() {
   DEBIAN_FRONTEND=noninteractive apt-get install -y -q prometheus-node-exporter unattended-upgrades >/dev/null
   systemctl enable --now prometheus-node-exporter >/dev/null 2>&1
   cat > /etc/apt/apt.conf.d/52-rbb-unattended <<APT
@@ -326,7 +320,85 @@ APT::Periodic::Unattended-Upgrade "1";
 Unattended-Upgrade::Automatic-Reboot "false";
 APT
   systemctl enable --now unattended-upgrades >/dev/null 2>&1 || true
+}
+
+setup_app_host() {
+  local user="${APP_SERVICE_USER:-app}"
+  if ! id "${user}" >/dev/null 2>&1; then
+    useradd --create-home --shell /bin/bash "${user}"
+    log "usuário de serviço ${user} criado (sem sudo, sem docker)"
+  fi
+  mkdir -p /srv/app && chown "${user}:${user}" /srv/app
+  loginctl enable-linger "${user}" >/dev/null 2>&1 || true
+  install_host_basics
   log "VM de aplicação pronta: usuário ${user}, /srv/app, node_exporter 9100, atualizações de segurança automáticas"
+}
+
+# VM de borda: Traefik (80/443) com certificados Let's Encrypt por desafio HTTP e rotas em arquivos
+# (ver rbb-node edge). Roda como o usuário rbb em ${DATA_MOUNT}/edge; sem Besu.
+setup_edge_host() {
+  local dir="${DATA_MOUNT}/edge"
+  install_host_basics
+  install -d -o "${RBB_USER}" -g "${RBB_USER}" "${dir}" "${dir}/dynamic" "${dir}/acme"
+  [[ -f "${dir}/acme/acme.json" ]] || { install -o "${RBB_USER}" -g "${RBB_USER}" -m 0600 /dev/null "${dir}/acme/acme.json"; }
+  cat > "${dir}/traefik.yml" <<TRAEFIK
+# Gerado pelo bootstrap do rbb-iac. Rotas: ${dir}/dynamic/*.yml (rbb-node edge add|remove)
+entryPoints:
+  web:
+    address: ":80"
+    http:
+      redirections:
+        entryPoint:
+          to: websecure
+          scheme: https
+  websecure:
+    address: ":443"
+    http:
+      tls:
+        certResolver: le
+providers:
+  file:
+    directory: /etc/traefik/dynamic
+    watch: true
+certificatesResolvers:
+  le:
+    acme:
+      email: "${EDGE_ACME_EMAIL}"
+      storage: /etc/traefik/acme/acme.json
+      httpChallenge:
+        entryPoint: web
+api:
+  dashboard: false
+ping: {}
+log:
+  level: INFO
+accessLog:
+  filePath: /dev/stdout
+TRAEFIK
+  cat > "${dir}/docker-compose.yml" <<COMPOSE
+services:
+  traefik:
+    image: ${EDGE_TRAEFIK_IMAGE}
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./traefik.yml:/etc/traefik/traefik.yml:ro
+      - ./dynamic:/etc/traefik/dynamic:ro
+      - ./acme:/etc/traefik/acme
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--ping"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
+COMPOSE
+  chown "${RBB_USER}:${RBB_USER}" "${dir}/traefik.yml" "${dir}/docker-compose.yml"
+  sudo -u "${RBB_USER}" -H bash -c "cd '${dir}' && docker compose up -d" >/dev/null 2>&1 || log "edge: falha ao subir o Traefik (rode 'rbb-node edge status')"
+  log "VM de borda pronta: Traefik ${EDGE_TRAEFIK_IMAGE} em 80/443, rotas em ${dir}/dynamic, node_exporter 9100"
 }
 
 main() {
@@ -339,6 +411,11 @@ main() {
     return
   fi
   create_user
+  if [[ "${NODE_TYPE}" == "edge" ]]; then
+    setup_edge_host
+    log "bootstrap concluído"
+    return
+  fi
   install_start_network
   if [[ "${NODE_TYPE}" == "prometheus" ]]; then
     /usr/local/sbin/rbb-prometheus-setup
