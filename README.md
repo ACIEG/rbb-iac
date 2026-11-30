@@ -196,11 +196,14 @@ edge = { acme_email = "ti@organizacao.org.br" }
 ```
 
 ```bash
-# no edge01, depois de apontar o DNS do host para o IP público da VM
-sudo rbb-node edge add grafana-lab.rbb.exemplo.org.br http://10.120.1.61:3000
+# no edge01, depois de apontar o DNS para o IP público da VM
+sudo rbb-node edge add grafana-lab.rbb.exemplo.org.br http://10.120.1.61:3000   # um nome por serviço
+sudo rbb-node edge add rbb.exemplo.org.br/grafana-lab http://10.120.1.61:3000   # ou um nome e um caminho por serviço
 sudo rbb-node edge list | status | logs -f
-sudo rbb-node edge remove grafana-lab.rbb.exemplo.org.br
+sudo rbb-node edge remove rbb.exemplo.org.br/grafana-lab
 ```
+
+Rotas por caminho servem quando o DNS da organização só concede um registro (por exemplo, zonas hospedadas no Registro.br, que não delegam subdomínios): um único `A` ou `CNAME` para a borda e todos os serviços ficam em `https://rbb.exemplo.org.br/<servico>`. O serviço precisa aceitar o prefixo (no Grafana, `GF_SERVER_ROOT_URL` com o caminho e `GF_SERVER_SERVE_FROM_SUB_PATH=true`); para os que não aceitam, `--strip-prefix` remove o caminho antes de encaminhar.
 
 O destino é alcançado pela VPC (IP interno), então o serviço publicado não precisa de IP público nem de porta aberta além da regra que já permite tráfego interno. `--insecure-backend` aceita destino com TLS autoassinado.
 
