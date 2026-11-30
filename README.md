@@ -199,9 +199,13 @@ edge = { acme_email = "ti@organizacao.org.br" }
 # no edge01, depois de apontar o DNS para o IP público da VM
 sudo rbb-node edge add grafana-lab.rbb.exemplo.org.br http://10.120.1.61:3000   # um nome por serviço
 sudo rbb-node edge add rbb.exemplo.org.br/grafana-lab http://10.120.1.61:3000   # ou um nome e um caminho por serviço
+sudo rbb-node edge add monitor.rbb.exemplo.org.br/grafana https://10.120.1.61 --insecure-backend              # Grafana para todos
+sudo rbb-node edge add monitor.rbb.exemplo.org.br https://10.120.1.61 --insecure-backend --allow 203.0.113.5/32 # resto só para administradores
 sudo rbb-node edge list | status | logs -f
 sudo rbb-node edge remove rbb.exemplo.org.br/grafana-lab
 ```
+
+`--allow` restringe uma rota a origens (lista de CIDRs) e a rota com caminho vence a do host inteiro, o que permite publicar só uma parte de um serviço: no exemplo, o Grafana fica aberto e a interface do Prometheus, na raiz, só responde aos administradores.
 
 Rotas por caminho servem quando o DNS da organização só concede um registro (por exemplo, zonas hospedadas no Registro.br, que não delegam subdomínios): um único `A` ou `CNAME` para a borda e todos os serviços ficam em `https://rbb.exemplo.org.br/<servico>`. O serviço precisa aceitar o prefixo (no Grafana, `GF_SERVER_ROOT_URL` com o caminho e `GF_SERVER_SERVE_FROM_SUB_PATH=true`); para os que não aceitam, `--strip-prefix` remove o caminho antes de encaminhar.
 
